@@ -4,7 +4,8 @@ from typing import Any
 from src.chunking.chunk import Chunk
 from src.chunking.chunker_selector import ChunkerSelector
 from src.generating.generate import Generator
-from src.indexing.bm25 import BM25
+from src.indexing.indexer import Indexer
+from src.indexing.indexer_type import IndexerType
 from src.utils.logger import Logger, LogLevel
 from src.utils.models import (
     MinimalAnswer,
@@ -17,21 +18,74 @@ from src.utils.result_manager import ResultManager
 
 
 class Cli:
-    generator: Generator
+    indexer_type: IndexerType
+    chunk_path: str
+    k: int
+    force_index: bool
+    generator_model: str
+    _indexer: Indexer | None
+    _generator: Generator | None
 
-    def __init__(self) -> None:
-        self.generator = Generator()
+    def __init__(
+                self,
+                indexer: str = "bm25",
+                chunk_path: str = "data/processed/chunks.json",
+                k: int = 10,
+                force_index: bool = False,
+                generator_model: str = "Qwen/Qwen3-0.6B",
+                debug: bool = False
+            ) -> None:
+        try:
+            self.indexer_type = IndexerType(indexer)
+        except ValueError:
+            raise ValueError(
+                f"Unknown indexer '{indexer}', expected one of "
+                f"{[t.value for t in IndexerType]}."
+            )
+        if debug:
+            os.environ["DEBUG"] = "1"
+
+        self.chunk_path = chunk_path
+        self.k = k
+        self.force_index = force_index
+        self.generator_model = generator_model
+        self._indexer = None
+        self._generator = None
+
+    @property
+    def indexer(self) -> Indexer:
+        if self._indexer is None:
+            if self.force_index:
+                Logger.log("Indexing forced", LogLevel.DEBUG)
+                self.index()
+            self._indexer = self.indexer_type.indexer_cls.from_file(
+                self.chunk_path
+            )
+            self._indexer.compute()
+        return self._indexer
+
+    @property
+    def generator(self) -> Generator:
+        if self._generator is None:
+            self._generator = Generator(self.generator_model)
+        return self._generator
+
+    def _rephrase(self, query: str) -> str:
+        return query + "\n" + self.generator.rephrase(query)
+
+    def _load_dataset(self, dataset_path: str) -> RagDataset:
+        dataset = RagDataset.model_validate(
+            ResultManager.read_result(dataset_path)
+        )
+        Logger.log(f"Dataset at {dataset_path} parsed.", LogLevel.DEBUG)
+        return dataset
 
     def index(
                 self,
                 input_path: str = "data/raw/",
-                output_path: str = "data/processed/chunks.json",
                 max_chunk_size: int = 2000,
-                max_chunk_overlap: int = 200,
-                debug: bool = False
+                max_chunk_overlap: int = 200
             ) -> None:
-        if debug:
-            os.environ["DEBUG"] = "1"
         try:
             chunker_selector: ChunkerSelector = ChunkerSelector(
                     max_chunk_size=max_chunk_size,
@@ -49,9 +103,9 @@ class Cli:
                 for c in Logger.progress(chunks, "Formatting chunks")
             ]
 
-            ResultManager.store_result(output_path, formatted_chunks)
+            ResultManager.store_result(self.chunk_path, formatted_chunks)
 
-            Logger.log(f"Chunks writted in {output_path}.", LogLevel.DEBUG)
+            Logger.log(f"Chunks writted in {self.chunk_path}.", LogLevel.DEBUG)
 
         except Exception as e:
             Logger.log(e, LogLevel.ERROR)
@@ -59,101 +113,57 @@ class Cli:
     def search(
                 self,
                 query: str,
-                k: int = 10,
-                chunk_path: str = "data/processed/chunks.json",
                 output_path: str = "data/processed/search_results.json",
-                force_index: bool = False,
-                no_output: bool = False,
-                debug: bool = False
+                no_output: bool = False
             ) -> list[Chunk]:
-        if debug:
-            os.environ["DEBUG"] = "1"
-        if force_index:
-            Logger.log("Indexing forced", LogLevel.DEBUG)
-            self.index(output_path=chunk_path)
-
-        return BM25.from_file(chunk_path).search(
-            query, k=k, output_path=output_path, no_output=no_output
+        return self.indexer.search(
+            query, k=self.k, output_path=output_path, no_output=no_output
         )
 
     def search_dataset(
                 self,
                 dataset_path: str =\
                 "data/public/UnansweredQuestions/dataset_docs_public.json",
-                chunk_path: str = "data/processed/chunks.json",
-                output_path: str = "data/processed/search_results.json",
-                force_index: bool = False,
-                k: int = 10,
-                debug: bool = False
+                output_path: str = "data/processed/search_results.json"
             ) -> None:
-        if debug:
-            os.environ["DEBUG"] = "1"
-        if force_index:
-            Logger.log("Indexing forced", LogLevel.DEBUG)
-            self.index(output_path=chunk_path)
-
-        dataset = RagDataset.model_validate(
-            ResultManager.read_result(dataset_path)
-        )
-        Logger.log(f"Dataset at {dataset_path} parsed.", LogLevel.DEBUG)
-
+        dataset = self._load_dataset(dataset_path)
         search_results = []
-
-        bm25: BM25 = BM25.from_file(chunk_path)
 
         for question in Logger.progress(
                     dataset.rag_questions, "Searching questions"
                 ):
-            scores = bm25.search(
-                question.question, k=k, no_output=True
-            )
+            chunks = self.search(question.question, no_output=True)
 
             search_results.append(MinimalSearchResults(
-                question_id = question.question_id,
-                question = question.question,
-                retrieved_sources = [c.minimal_source for c in scores]
+                question_id=question.question_id,
+                question=question.question,
+                retrieved_sources=[c.minimal_source for c in chunks]
             ))
 
-            ResultManager.store_result(output_path, StudentSearchResults(
-                    search_results = search_results,
-                    k = k
-                )
+        ResultManager.store_result(output_path, StudentSearchResults(
+                search_results=search_results,
+                k=self.k
             )
+        )
 
     def answer(
                 self,
                 query: str,
-                k: int = 10,
                 output_path: str = "data/processed/answer_results.json",
-                force_index: bool = False,
-                no_output: bool = False,
-                debug: bool = False
+                no_output: bool = False
             ) -> MinimalAnswer:
-
-        if debug:
-                os.environ["DEBUG"] = "1"
-
-        rephrased_query = query +"\n" + self.generator.rephrase(query)
-
-        chunks: list[Chunk] = self.search(
-                query,
-                k=k,
-                force_index=force_index,
-                no_output=True
-            )
-
-        retrieved_sources = [c.minimal_source for c in chunks]
+        chunks: list[Chunk] = self.search(query, no_output=True)
 
         answer_str = self.generator.answer(
-                        rephrased_query,
+                        self._rephrase(query),
                         chunks
                     ).strip()
 
         answer = MinimalAnswer(
-            question = query,
-            question_id = "None",
-            retrieved_sources=retrieved_sources,
-            answer = answer_str
+            question=query,
+            question_id="None",
+            retrieved_sources=[c.minimal_source for c in chunks],
+            answer=answer_str
         )
 
         if no_output:
@@ -163,8 +173,8 @@ class Cli:
         Logger.log(answer_str)
 
         ResultManager.store_result(output_path, StudentSearchResultsAndAnswer(
-                search_results = [answer],
-                k = 1
+                search_results=[answer],
+                k=1
             )
         )
 
@@ -174,45 +184,26 @@ class Cli:
                 self,
                 dataset_path: str =\
                 "data/public/UnansweredQuestions/dataset_docs_public.json",
-                chunk_path: str = "data/processed/chunks.json",
-                output_path: str = "data/processed/answer_results.json",
-                force_index: bool = False,
-                k: int = 10,
-                debug: bool = False
+                output_path: str = "data/processed/answer_results.json"
             ) -> None:
-        if debug:
-            os.environ["DEBUG"] = "1"
-        if force_index:
-            Logger.log("Indexing forced", LogLevel.DEBUG)
-            self.index(output_path=chunk_path)
-
-        dataset = RagDataset.model_validate(
-            ResultManager.read_result(dataset_path)
-        )
-        Logger.log(f"Dataset at {dataset_path} parsed.", LogLevel.DEBUG)
-
+        dataset = self._load_dataset(dataset_path)
         answers = []
-        bm25: BM25 = BM25.from_file(chunk_path)
 
         for question in Logger.progress(
                     dataset.rag_questions, "Answering questions"
                 ):
-            rephrased_query = question.question + "\n" +\
-                self.generator.rephrase(question.question)
-            scores = bm25.search(
-                question.question, k=k, no_output=True
-            )
-            answer = MinimalAnswer(
+            chunks = self.search(question.question, no_output=True)
+            answers.append(MinimalAnswer(
                 question_id=question.question_id,
                 question=question.question,
-                retrieved_sources=[c.minimal_source for c in scores],
+                retrieved_sources=[c.minimal_source for c in chunks],
                 answer=self.generator.answer(
-                    rephrased_query,
-                    scores
+                    self._rephrase(question.question),
+                    chunks
                 ).strip()
-            )
-            answers.append(answer)
+            ))
 
+            # Saved each iteration so progress survives an interruption.
             ResultManager.store_result(
                 output_path,
                 StudentSearchResultsAndAnswer(

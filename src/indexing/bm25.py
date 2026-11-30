@@ -7,13 +7,7 @@ import numpy as np
 from src.chunking.chunk import Chunk
 from src.chunking.chunk_list import ChunkList
 from src.indexing.indexer import Indexer
-from src.utils.logger import Logger, LogLevel
-from src.utils.models import (
-    MinimalSearchResults,
-    StudentSearchResults,
-)
-from src.utils.result_manager import ResultManager
-from src.utils.terminal import Colors, TerminalStyler
+from src.utils.logger import Logger
 
 
 class BM25(Indexer):
@@ -32,10 +26,10 @@ class BM25(Indexer):
     def __init__(
                 self,
                 chunks: ChunkList,
-                k: float = 1.2,
-                b: float = 0.75,
-                l: float = 1,
-                delta: float = 0
+                k: float = 2.8,
+                b: float = 0.85,
+                l: float = 0.2,
+                delta: float = 0.04
             ) -> None:
         super().__init__(chunks)
         self.global_df = Counter()
@@ -58,49 +52,6 @@ class BM25(Indexer):
         )
 
         self.token_boost = {}
-
-    @override
-    def search(
-                self,
-                query: str,
-                k: int = 10,
-                output_path: str = "data/processed/search_results.json",
-                no_output: bool = False
-            ) -> list[Chunk]:
-
-        scores: list[Chunk] = self.get_best_chunk(query, k)
-
-        top_k = min(k, len(scores))
-
-        if top_k != k:
-            Logger.log(f"Impossible to retrieve top {k} sources because there\
-    is only {top_k} chunks.", LogLevel.DEBUG)
-
-        if no_output:
-            return scores
-
-        search_results = StudentSearchResults(
-            search_results = [
-                MinimalSearchResults(
-                    question_id = "None",
-                    question = query,
-                    retrieved_sources = [c.minimal_source for c in scores]
-                )
-            ],
-        k = k)
-
-        Logger.log(f"Top {top_k} sources for \"{query}\" :")
-
-        for top, chunk in enumerate(scores):
-            Logger.log(
-                TerminalStyler.colored_text(
-                    [Colors.BLUE], f"[{top + 1}] "
-                ) + chunk.file_path + f" [{chunk.start_index}:{chunk.end_index}]"
-            )
-
-        ResultManager.store_result(output_path, search_results)
-
-        return scores
 
     @override
     def get_best_chunk(self, query: str, k: int) -> list[Chunk]:
@@ -194,7 +145,6 @@ class BM25(Indexer):
             for token in self.global_df
         }
 
-    @Indexer.chunk_cache
     def compute_idf(self, token: str) -> float:
         n_token = self.global_df.get(token, 0)
 

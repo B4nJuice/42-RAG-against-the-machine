@@ -8,13 +8,7 @@ from torch import Tensor
 from src.chunking.chunk import Chunk
 from src.chunking.chunk_list import ChunkList
 from src.indexing.indexer import Indexer
-from src.utils.logger import Logger, LogLevel
-from src.utils.models import (
-    MinimalSearchResults,
-    StudentSearchResults,
-)
-from src.utils.result_manager import ResultManager
-from src.utils.terminal import Colors, TerminalStyler
+from src.utils.logger import Logger
 
 
 class Embedder(Indexer):
@@ -34,48 +28,6 @@ class Embedder(Indexer):
             model_kwargs={"torch_dtype": torch.float16}
         )
         self.batch_size = batch_size
-
-    @override
-    def search(
-                self,
-                query: str,
-                k: int = 10,
-                output_path: str = "data/processed/search_results.json",
-                no_output: bool = False
-            ) -> list[Chunk]:
-        scores: list[Chunk] = self.get_best_chunk(query, k)
-
-        top_k = min(k, len(scores))
-
-        if top_k != k:
-            Logger.log(f"Impossible to retrieve top {k} sources because there\
-    is only {top_k} chunks.", LogLevel.DEBUG)
-
-        if no_output:
-            return scores
-
-        search_results = StudentSearchResults(
-            search_results = [
-                MinimalSearchResults(
-                    question_id = "None",
-                    question = query,
-                    retrieved_sources = [c.minimal_source for c in scores]
-                )
-            ],
-        k = k)
-
-        Logger.log(f"Top {top_k} sources for \"{query}\" :")
-
-        for top, chunk in enumerate(scores):
-            Logger.log(
-                TerminalStyler.colored_text(
-                    [Colors.BLUE], f"[{top + 1}] "
-                ) + chunk.file_path + f" [{chunk.start_index}:{chunk.end_index}]"
-            )
-
-        ResultManager.store_result(output_path, search_results)
-
-        return scores
 
     @override
     def get_best_chunk(self, query: str, k: int) -> list[Chunk]:

@@ -21,7 +21,7 @@ class Generator:
     model: PreTrainedModel
     query_cache: dict[int, str]
 
-    def __init__(self, model_name: str = "Qwen/Qwen3.5-0.8B") -> None:
+    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B") -> None:
         self.model_name = model_name
         self.tokenizer = AutoTokenizer.from_pretrained(
                 model_name,
@@ -29,11 +29,11 @@ class Generator:
             )
         self.model =\
             AutoModelForCausalLM.from_pretrained(
-                    self.model_name,
-                    device_map="auto",
-                    dtype="auto",
-                    cache_dir="/tmp/transformers_models_cache"
-                )
+                self.model_name,
+                device_map="auto",
+                dtype="auto",
+                cache_dir="/tmp/transformers_models_cache"
+            )
         self.query_cache = {}
 
     def _call(self, messages: list[dict[str, str]]) -> str:
