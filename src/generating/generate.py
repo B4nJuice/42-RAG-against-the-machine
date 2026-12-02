@@ -41,6 +41,7 @@ class Generator:
             messages,
             return_tensors="pt",
             add_generation_prompt=True,
+            enable_thinking=False,
         )
 
         if not isinstance(inputs, BatchEncoding):
