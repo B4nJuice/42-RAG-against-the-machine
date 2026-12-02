@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from typing import Any
 
 from src.chunking.chunk import Chunk
@@ -8,6 +9,9 @@ from src.indexing.indexer import Indexer
 from src.indexing.indexer_type import IndexerType
 from src.utils.logger import Logger, LogLevel
 from src.utils.models import (
+    ChunkData,
+    ChunkMetadata,
+    IndexMetadata,
     MinimalAnswer,
     MinimalSearchResults,
     RagDataset,
@@ -20,6 +24,7 @@ from src.utils.result_manager import ResultManager
 class Cli:
     indexer_type: IndexerType
     chunk_path: str
+    metadata_path: str
     k: int
     force_index: bool
     generator_model: str
@@ -30,6 +35,7 @@ class Cli:
                 self,
                 indexer: str = "bm25",
                 chunk_path: str = "data/processed/chunks.json",
+                metadata_path: str = "data/processed/chunks_metadata.json",
                 k: int = 10,
                 force_index: bool = False,
                 generator_model: str = "Qwen/Qwen3-0.6B",
@@ -46,6 +52,7 @@ class Cli:
             os.environ["DEBUG"] = "1"
 
         self.chunk_path = chunk_path
+        self.metadata_path = metadata_path
         self.k = k
         self.force_index = force_index
         self.generator_model = generator_model
@@ -80,6 +87,33 @@ class Cli:
         Logger.log(f"Dataset at {dataset_path} parsed.", LogLevel.DEBUG)
         return dataset
 
+    def _load_previous_index(
+                self,
+                max_chunk_size: int,
+                max_chunk_overlap: int
+            ) -> tuple[dict[str, str], list[Chunk]]:
+        if not (
+            Path(self.metadata_path).exists() and Path(self.chunk_path).exists()
+        ):
+            return {}, []
+
+        metadata = IndexMetadata.model_validate(
+            ResultManager.read_result(self.metadata_path)
+        )
+
+        if (metadata.max_chunk_size, metadata.max_chunk_overlap) != (
+            max_chunk_size, max_chunk_overlap
+        ):
+            Logger.log("Chunk parameters changed, full reindex.")
+            return {}, []
+
+        old_hashes = {m.file_path: m.hash for m in metadata.files}
+        old_chunks = [
+            Chunk.from_chunk_data(ChunkData.model_validate(c))
+            for c in ResultManager.read_result(self.chunk_path)
+        ]
+        return old_hashes, old_chunks
+
     def index(
                 self,
                 input_path: str = "data/raw/",
@@ -93,7 +127,29 @@ class Cli:
                 )
 
             Logger.log("chunker selector initialized.", LogLevel.DEBUG)
-            chunks: list[Chunk] = chunker_selector.folder_chunking(input_path)
+
+            hashes: dict[str, str] = {
+                path: ChunkerSelector.file_hash(path)
+                for path in chunker_selector.list_files(input_path)
+            }
+            old_hashes, old_chunks = self._load_previous_index(
+                max_chunk_size, max_chunk_overlap
+            )
+
+            unchanged = {
+                path for path, h in hashes.items() if old_hashes.get(path) == h
+            }
+            changed = [path for path in hashes if path not in unchanged]
+
+            Logger.log(
+                f"{len(changed)} changed file(s), {len(unchanged)} unchanged.",
+                LogLevel.DEBUG
+            )
+
+            chunks: list[Chunk] = [
+                c for c in old_chunks if c.file_path in unchanged
+            ] + chunker_selector.files_chunking(changed)
+
             Logger.log(
                     f"Successfully chunked {len(chunks)} chunks from {input_path}."
                 )
@@ -106,6 +162,19 @@ class Cli:
             ResultManager.store_result(self.chunk_path, formatted_chunks)
 
             Logger.log(f"Chunks writted in {self.chunk_path}.", LogLevel.DEBUG)
+
+            ResultManager.store_result(self.metadata_path, IndexMetadata(
+                max_chunk_size=max_chunk_size,
+                max_chunk_overlap=max_chunk_overlap,
+                files=[
+                    ChunkMetadata(hash=h, file_path=path)
+                    for path, h in hashes.items()
+                ]
+            ))
+
+            Logger.log(
+                f"Metadata writted in {self.metadata_path}.", LogLevel.DEBUG
+            )
 
         except Exception as e:
             Logger.log(e, LogLevel.ERROR)

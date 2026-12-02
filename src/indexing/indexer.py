@@ -31,7 +31,7 @@ class Indexer(ABC):
 
     @classmethod
     def from_file(cls, chunk_path: str, **kwargs: Any) -> 'Indexer':
-        return cls(chunks=ChunkList.from_file(chunk_path, **kwargs))
+        return cls(chunks=ChunkList.from_file(chunk_path), **kwargs)
 
     def search(
                 self,

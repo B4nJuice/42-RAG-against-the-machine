@@ -1,10 +1,12 @@
 import json
 import uuid
+from typing import override
 
 from pydantic import BaseModel, Field
 
 
 class RagEncoder(json.JSONEncoder):
+    @override
     def default(self, obj):
         if isinstance(obj, BaseModel):
             return obj.model_dump(mode="json")
@@ -53,3 +55,14 @@ class StudentSearchResultsAndAnswer(BaseModel):
 class ChunkData(BaseModel):
     content: str
     metadata: MinimalSource
+
+
+class ChunkMetadata(BaseModel):
+    hash: str
+    file_path: str
+
+
+class IndexMetadata(BaseModel):
+    max_chunk_size: int
+    max_chunk_overlap: int
+    files: list[ChunkMetadata]

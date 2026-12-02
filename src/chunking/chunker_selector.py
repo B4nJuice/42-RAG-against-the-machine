@@ -1,3 +1,4 @@
+import hashlib
 from os import walk
 from typing import Any
 
@@ -104,17 +105,26 @@ class ChunkerSelector:
 
         return chunks
 
-    def folder_chunking(self, folder_path: str) -> list[Chunk]:
-        chunks: list[Chunk] = []
+    @staticmethod
+    def file_hash(file_path: str) -> str:
+        with open(file_path, "rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest()
 
-        file_paths: list[str] = [
+    def list_files(self, folder_path: str) -> list[str]:
+        return [
             f"{dirpath}/{file_name}"
             for (dirpath, _, filenames) in walk(folder_path)
             for file_name in filenames
             if self.get_suffix(file_name) in LANGUAGE_TRANSLATION
         ]
 
+    def files_chunking(self, file_paths: list[str]) -> list[Chunk]:
+        chunks: list[Chunk] = []
+
         for file_path in Logger.progress(file_paths, "Chunking files"):
             chunks += self.split_text(file_path)
 
         return chunks
+
+    def folder_chunking(self, folder_path: str) -> list[Chunk]:
+        return self.files_chunking(self.list_files(folder_path))
