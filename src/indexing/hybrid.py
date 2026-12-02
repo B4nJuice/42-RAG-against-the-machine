@@ -4,7 +4,7 @@ from typing import Any, override
 from src.chunking.chunk import Chunk
 from src.chunking.chunk_list import ChunkList
 from src.indexing.bm25 import BM25
-from src.indexing.embedder import Embedder
+from src.indexing.semantic import Semantic
 from src.indexing.indexer import Indexer
 
 
@@ -19,10 +19,10 @@ class Hybrid(Indexer):
                 chunks: ChunkList,
                 rrf_k: int = 500,
                 n_candidates: int = 500,
-                **embedder_kwargs: Any
+                **semantic_kwargs: Any
             ) -> None:
         super().__init__(chunks)
-        self.retrievers = [BM25(chunks), Embedder(chunks, **embedder_kwargs)]
+        self.retrievers = [BM25(chunks), Semantic(chunks, **semantic_kwargs)]
         self.rrf_k = rrf_k
         self.n_candidates = n_candidates
 

@@ -5,3 +5,8 @@ private
 moulinette/
 tests/
 en.subject.pdf
+.ruff_cache/
+.pytest_cache/
+exams.zip
+exams/
+evaluations/

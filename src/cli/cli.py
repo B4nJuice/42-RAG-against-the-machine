@@ -15,6 +15,7 @@ from src.utils.defaults import (
     DefaultLimit,
     DefaultModel,
     DefaultPath,
+    DefaultSetting,
     FileName,
 )
 from src.utils.logger import Logger, LogLevel
@@ -37,7 +38,8 @@ from src.utils.terminal import Colors, TerminalStyler
 class Cli:
     """RAG command-line interface.
 
-    Global options (any command): --indexer, --processed_dir,
+    Global options (any command): --indexer (bm25 | semantic | hybrid,
+    default bm25), --processed_dir,
     --generator_model, --embedding_model, --models_dir, --device,
     --max_new_tokens, --rephrase, --force_index, --debug.
     """
@@ -55,7 +57,7 @@ class Cli:
 
     def __init__(
                 self,
-                indexer: str = "bm25",
+                indexer: str = DefaultSetting.INDEXER.value,
                 processed_dir: str = DefaultPath.PROCESSED_DIR.value,
                 generator_model: str = DefaultModel.GENERATOR.value,
                 embedding_model: str = DefaultModel.EMBEDDING.value,

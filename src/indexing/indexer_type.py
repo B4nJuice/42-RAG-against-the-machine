@@ -1,14 +1,14 @@
 from enum import StrEnum
 
 from src.indexing.bm25 import BM25
-from src.indexing.embedder import Embedder
+from src.indexing.semantic import Semantic
 from src.indexing.hybrid import Hybrid
 from src.indexing.indexer import Indexer
 
 
 class IndexerType(StrEnum):
     BM25 = "bm25"
-    EMBEDDER = "embedder"
+    SEMANTIC = "semantic"
     HYBRID = "hybrid"
 
     @property
@@ -16,7 +16,7 @@ class IndexerType(StrEnum):
         match self:
             case IndexerType.BM25:
                 return BM25
-            case IndexerType.EMBEDDER:
-                return Embedder
+            case IndexerType.SEMANTIC:
+                return Semantic
             case IndexerType.HYBRID:
                 return Hybrid

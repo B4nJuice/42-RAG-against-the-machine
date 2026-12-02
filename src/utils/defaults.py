@@ -35,3 +35,7 @@ class DefaultLimit(Enum):
     MAX_CHUNK_SIZE = 2000
     MAX_CHUNK_OVERLAP = 200
     MAX_NEW_TOKENS = 256
+
+
+class DefaultSetting(Enum):
+    INDEXER = "bm25"

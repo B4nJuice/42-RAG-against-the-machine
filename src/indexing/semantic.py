@@ -12,7 +12,8 @@ from src.utils.defaults import DefaultModel
 from src.utils.logger import Logger
 
 
-class Embedder(Indexer):
+class Semantic(Indexer):
+    """Dense retrieval: cosine similarity between sentence embeddings."""
     model: SentenceTransformer
     batch_size: int
 
