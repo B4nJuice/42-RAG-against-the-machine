@@ -26,10 +26,10 @@ class BM25(Indexer):
     def __init__(
                 self,
                 chunks: ChunkList,
-                k: float = 2.8,
-                b: float = 0.85,
-                l: float = 0.2,
-                delta: float = 0.04
+                k: float = 4.010383234286844,
+                b: float = 1.0369931309706628,
+                l: float = 1.1320289207185752,
+                delta: float = 1.8962564644430193
             ) -> None:
         super().__init__(chunks)
         self.global_df = Counter()
