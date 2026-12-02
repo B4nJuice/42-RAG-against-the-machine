@@ -1,3 +1,5 @@
+import sys
+
 import fire
 
 from src.cli.cli import Cli
@@ -8,3 +10,4 @@ if __name__ == "__main__":
         fire.Fire(Cli, serialize=lambda _: None)
     except Exception as e:
         Logger.log(f"Fatal error: {e}", LogLevel.FATAL)
+        sys.exit(1)

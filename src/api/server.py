@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from src.utils.defaults import DefaultLimit
 from src.utils.models import ChunkData, MinimalAnswer
 
 if TYPE_CHECKING:
@@ -31,9 +32,9 @@ def create_app(cli: "Cli") -> FastAPI:
 
     @app.post("/search")
     def search(req: QueryRequest) -> SearchResponse:
-        k = req.k or cli.k
+        k = req.k or DefaultLimit.K.value
         with lock:
-            chunks = cli.search(req.query, no_output=True, k=k)
+            chunks = cli.retrieve(req.query, k)
         return SearchResponse(
             query=req.query, k=k, results=[c.chunk_data for c in chunks]
         )
@@ -41,6 +42,6 @@ def create_app(cli: "Cli") -> FastAPI:
     @app.post("/answer")
     def answer(req: QueryRequest) -> MinimalAnswer:
         with lock:
-            return cli.answer(req.query, no_output=True, k=req.k)
+            return cli.ask(req.query, req.k)
 
     return app

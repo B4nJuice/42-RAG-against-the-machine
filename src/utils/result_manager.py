@@ -27,9 +27,8 @@ class ResultManager:
                         cls=RagEncoder
                     )
                 f.write("\n")
-        except Exception as e:
-            Logger.log(e, LogLevel.ERROR)
-            raise RagError("Stopped")
+        except OSError as e:
+            raise RagError(f"Cannot write {output_path}: {e}") from e
 
     @staticmethod
     def read_result(input_path: str) -> Any:
@@ -37,6 +36,7 @@ class ResultManager:
             Logger.log(f"Reading {input_path}.", LogLevel.DEBUG)
             with open(input_path, "r") as f:
                 return json.load(f)
-        except Exception as e:
-            Logger.log(e, LogLevel.ERROR)
-            raise RagError("Stopped")
+        except OSError as e:
+            raise RagError(f"Cannot read {input_path}: {e}") from e
+        except json.JSONDecodeError as e:
+            raise RagError(f"Malformed JSON in {input_path}: {e}") from e

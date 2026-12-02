@@ -13,26 +13,35 @@ from transformers.tokenization_utils_base import (
 
 from src.chunking.chunk import Chunk
 from src.errors.unsupported_device_error import UnsupportedDeviceError
+from src.utils.defaults import DefaultModel, DefaultLimit
 
 
 class Generator:
     model_name: str
     tokenizer: PreTrainedTokenizerBase
     model: PreTrainedModel
+    max_new_tokens: int
     query_cache: dict[int, str]
 
-    def __init__(self, model_name: str = "Qwen/Qwen3-0.6B") -> None:
+    def __init__(
+                self,
+                model_name: str = DefaultModel.GENERATOR.value,
+                models_dir: str | None = None,
+                device: str = "auto",
+                max_new_tokens: int = DefaultLimit.MAX_NEW_TOKENS.value
+            ) -> None:
         self.model_name = model_name
+        self.max_new_tokens = max_new_tokens
         self.tokenizer = AutoTokenizer.from_pretrained(
                 model_name,
-                cache_dir="/tmp/transformers_models_cache"
+                cache_dir=models_dir
             )
         self.model =\
             AutoModelForCausalLM.from_pretrained(
                 self.model_name,
-                device_map="auto",
+                device_map=device,
                 dtype="auto",
-                cache_dir="/tmp/transformers_models_cache"
+                cache_dir=models_dir
             )
         self.query_cache = {}
 
@@ -52,7 +61,7 @@ class Generator:
         generate: Any = cast(Any, self.model.generate)
         outputs = generate(
             inputs.input_ids,
-            max_new_tokens=256,
+            max_new_tokens=self.max_new_tokens,
             do_sample=False,
         )
 

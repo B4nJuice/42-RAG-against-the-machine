@@ -8,6 +8,7 @@ from torch import Tensor
 from src.chunking.chunk import Chunk
 from src.chunking.chunk_list import ChunkList
 from src.indexing.indexer import Indexer
+from src.utils.defaults import DefaultModel
 from src.utils.logger import Logger
 
 
@@ -18,13 +19,17 @@ class Embedder(Indexer):
     def __init__(
                 self,
                 chunks: ChunkList,
-                model: str ="sentence-transformers/all-MiniLM-L6-v2",
+                model: str = DefaultModel.EMBEDDING.value,
                 batch_size: int = 32,
+                models_dir: str | None = None,
+                device: str = "auto",
             ) -> None:
         super().__init__(chunks)
         Logger.hook_transformers()
         self.model = SentenceTransformer(
             model,
+            cache_folder=models_dir,
+            device=None if device == "auto" else device,
             model_kwargs={"torch_dtype": torch.float16}
         )
         self.batch_size = batch_size

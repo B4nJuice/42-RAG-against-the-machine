@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import override
+from typing import Any, override
 
 from src.chunking.chunk import Chunk
 from src.chunking.chunk_list import ChunkList
@@ -18,10 +18,11 @@ class Hybrid(Indexer):
                 self,
                 chunks: ChunkList,
                 rrf_k: int = 500,
-                n_candidates: int = 500
+                n_candidates: int = 500,
+                **embedder_kwargs: Any
             ) -> None:
         super().__init__(chunks)
-        self.retrievers = [BM25(chunks), Embedder(chunks)]
+        self.retrievers = [BM25(chunks), Embedder(chunks, **embedder_kwargs)]
         self.rrf_k = rrf_k
         self.n_candidates = n_candidates
 

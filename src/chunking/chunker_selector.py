@@ -1,5 +1,5 @@
 import hashlib
-from os import walk
+from os import path, walk
 from typing import Any
 
 from langchain_core.documents import Document
@@ -112,7 +112,7 @@ class ChunkerSelector:
 
     def list_files(self, folder_path: str) -> list[str]:
         return [
-            f"{dirpath}/{file_name}"
+            path.relpath(path.join(dirpath, file_name))
             for (dirpath, _, filenames) in walk(folder_path)
             for file_name in filenames
             if self.get_suffix(file_name) in LANGUAGE_TRANSLATION
