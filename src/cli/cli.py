@@ -174,7 +174,7 @@ class Cli:
 
         ResultManager.store_result(output_path, StudentSearchResultsAndAnswer(
                 search_results=[answer],
-                k=1
+                k=self.k
             )
         )
 
@@ -203,11 +203,10 @@ class Cli:
                 ).strip()
             ))
 
-            # Saved each iteration so progress survives an interruption.
             ResultManager.store_result(
                 output_path,
                 StudentSearchResultsAndAnswer(
                     search_results=answers,
-                    k=len(answers)
+                    k=self.k
                 )
             )
