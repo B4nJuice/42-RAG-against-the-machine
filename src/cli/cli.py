@@ -183,10 +183,11 @@ class Cli:
                 self,
                 query: str,
                 output_path: str = "data/processed/search_results.json",
-                no_output: bool = False
+                no_output: bool = False,
+                k: int | None = None
             ) -> list[Chunk]:
         return self.indexer.search(
-            query, k=self.k, output_path=output_path, no_output=no_output
+            query, k=k or self.k, output_path=output_path, no_output=no_output
         )
 
     def search_dataset(
@@ -219,9 +220,10 @@ class Cli:
                 self,
                 query: str,
                 output_path: str = "data/processed/answer_results.json",
-                no_output: bool = False
+                no_output: bool = False,
+                k: int | None = None
             ) -> MinimalAnswer:
-        chunks: list[Chunk] = self.search(query, no_output=True)
+        chunks: list[Chunk] = self.search(query, no_output=True, k=k)
 
         answer_str = self.generator.answer(
                         self._rephrase(query),
@@ -243,7 +245,7 @@ class Cli:
 
         ResultManager.store_result(output_path, StudentSearchResultsAndAnswer(
                 search_results=[answer],
-                k=self.k
+                k=k or self.k
             )
         )
 
@@ -279,3 +281,10 @@ class Cli:
                     k=self.k
                 )
             )
+
+    def serve(self, host: str = "127.0.0.1", port: int = 8000) -> None:
+        import uvicorn
+
+        from src.api.server import create_app
+
+        uvicorn.run(create_app(self), host=host, port=port)

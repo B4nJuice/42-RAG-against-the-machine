@@ -1,0 +1,46 @@
+from threading import Lock
+from typing import TYPE_CHECKING
+
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+from src.utils.models import ChunkData, MinimalAnswer
+
+if TYPE_CHECKING:
+    from src.cli.cli import Cli
+
+
+class QueryRequest(BaseModel):
+    query: str = Field(min_length=1)
+    k: int | None = Field(default=None, ge=1)
+
+
+class SearchResponse(BaseModel):
+    query: str
+    k: int
+    results: list[ChunkData]
+
+
+def create_app(cli: "Cli") -> FastAPI:
+    app = FastAPI(title="RAG API")
+    lock = Lock()
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/search")
+    def search(req: QueryRequest) -> SearchResponse:
+        k = req.k or cli.k
+        with lock:
+            chunks = cli.search(req.query, no_output=True, k=k)
+        return SearchResponse(
+            query=req.query, k=k, results=[c.chunk_data for c in chunks]
+        )
+
+    @app.post("/answer")
+    def answer(req: QueryRequest) -> MinimalAnswer:
+        with lock:
+            return cli.answer(req.query, no_output=True, k=req.k)
+
+    return app

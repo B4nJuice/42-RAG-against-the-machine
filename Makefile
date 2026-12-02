@@ -28,4 +28,7 @@ clean:
 fclean: clean
 	rm -rf .venv
 
-.PHONY: run clean fclean install lint lint-strict debug
+test: install
+	$(UV_RUN) -B -m pytest tests
+
+.PHONY: run clean fclean install lint lint-strict debug test
