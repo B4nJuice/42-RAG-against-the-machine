@@ -24,15 +24,16 @@ LANGUAGE_PARAMS = {
 }
 
 LANGUAGE_TRANSLATION = {
-    "txt" : "default",
-    "py" : Language.PYTHON,
-    "cpp" : Language.CPP,
-    "java" : Language.JAVA,
-    "php" : Language.PHP,
-    "md" : Language.MARKDOWN,
-    "html" : Language.HTML,
-    "c" : Language.C
+    "txt": "default",
+    "py": Language.PYTHON,
+    "cpp": Language.CPP,
+    "java": Language.JAVA,
+    "php": Language.PHP,
+    "md": Language.MARKDOWN,
+    "html": Language.HTML,
+    "c": Language.C
 }
+
 
 class ChunkerSelector:
     """Pick and cache a text splitter for each file language.
@@ -52,10 +53,11 @@ class ChunkerSelector:
 
     chunkers: dict[Language | str, RecursiveCharacterTextSplitter]
 
-    def __init__(self,
-            max_chunk_size: int = 2000,
-            max_chunk_overlap: int = 200
-        ):
+    def __init__(
+                self,
+                max_chunk_size: int = 2000,
+                max_chunk_overlap: int = 200
+            ) -> None:
         """Cap the size and overlap of every language at the given limits."""
         self.chunkers = {}
         for k, v in LANGUAGE_PARAMS.items():
@@ -92,7 +94,7 @@ class ChunkerSelector:
             The matching language, or ``"default"`` for unknown extensions.
         """
         file_suffix: str = self.get_suffix(file_path)
-        language : Language | str = LANGUAGE_TRANSLATION.get(
+        language: Language | str = LANGUAGE_TRANSLATION.get(
                 file_suffix,
                 "default"
             )
@@ -139,7 +141,9 @@ class ChunkerSelector:
                     language, **language_params, add_start_index=True
                 )
             if chunker is None:
-                raise RuntimeError(f"Unable to create a chunker for {language}")
+                raise RuntimeError(
+                    f"Unable to create a chunker for {language}"
+                )
 
         self.chunkers.update({language: chunker})
 
@@ -164,7 +168,9 @@ class ChunkerSelector:
 
         with open(file_path) as f:
             file_content = f.read()
-            documents: list[Document] = chunker.create_documents([file_content])
+            documents: list[Document] = chunker.create_documents(
+                [file_content]
+            )
 
         chunks: list[Chunk] = []
 

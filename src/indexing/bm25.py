@@ -18,7 +18,7 @@ class BM25(Indexer):
     The score of a chunk for a query is the sum, over the query tokens, of
     ``idf * boost * (tf * (k + 1) / (tf + k * norm) + delta)``, where
     ``norm = 1 - b + b * len / avg_len`` and
-    ``boost = 1 + l * log(len(token) + 1)``.
+    ``boost = 1 + length_boost * log(len(token) + 1)``.
 
     Parameters
     ----------
@@ -28,14 +28,14 @@ class BM25(Indexer):
         Term frequency saturation.
     b : float, default 1.04
         Strength of the length normalization.
-    l : float, default 1.13
+    length_boost : float, default 1.13
         Weight of the token length boost.
     delta : float, default 1.90
         Constant added to the term frequency score of matching chunks.
 
     Attributes
     ----------
-    k, b, l, delta : float
+    k, b, length_boost, delta : float
         Scoring parameters, see above.
     global_df : Counter[str]
         Number of chunks containing each token.
@@ -55,7 +55,7 @@ class BM25(Indexer):
 
     k: float
     b: float
-    l: float
+    length_boost: float
     delta: float
     global_df: Counter[str]
     stats_cache: dict[int, bool]
@@ -70,7 +70,7 @@ class BM25(Indexer):
                 chunks: ChunkList,
                 k: float = 4.010383234286844,
                 b: float = 1.0369931309706628,
-                l: float = 1.1320289207185752,
+                length_boost: float = 1.1320289207185752,
                 delta: float = 1.8962564644430193
             ) -> None:
         """Store the parameters; statistics are built by ``compute``."""
@@ -81,7 +81,7 @@ class BM25(Indexer):
 
         self.k = k
         self.b = b
-        self.l = l
+        self.length_boost = length_boost
         self.delta = delta
 
         self.avg_len = 1.0
@@ -205,7 +205,7 @@ class BM25(Indexer):
         )
 
         self.token_boost = {
-            token: 1 + self.l * log(len(token) + 1)
+            token: 1 + self.length_boost * log(len(token) + 1)
             for token in self.global_df
         }
 

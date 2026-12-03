@@ -27,3 +27,15 @@ include = ["src"]
 exclude = ["data", "moulinette", "learning", "private", "**/__pycache__", ".venv"]
 venvPath = "."
 venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "types-tqdm>=4.70.0.20261201",
+]
+
+[tool.mypy]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["fire"]
+ignore_missing_imports = true

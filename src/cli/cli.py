@@ -146,7 +146,6 @@ class Cli:
         self._indexer = None
         self._generator = None
 
-
     @property
     def chunk_path(self) -> str:
         """str: Path of the chunk index file."""
@@ -465,7 +464,6 @@ class Cli:
 
         old_hashes = {m.file_path: m.hash for m in metadata.files}
         return old_hashes, old_chunks
-
 
     def index(
                 self,

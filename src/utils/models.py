@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from typing import override
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 
@@ -11,7 +11,7 @@ class RagEncoder(json.JSONEncoder):
     """JSON encoder that also serializes pydantic models."""
 
     @override
-    def default(self, obj):
+    def default(self, obj: Any) -> Any:
         """Serialize pydantic models, defer the rest to the base class.
 
         Parameters
@@ -32,6 +32,7 @@ class RagEncoder(json.JSONEncoder):
         if isinstance(obj, BaseModel):
             return obj.model_dump(mode="json")
         return super().default(obj)
+
 
 class MinimalSource(BaseModel):
     """Location of a text span in a source file.

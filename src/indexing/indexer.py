@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from functools import wraps
-from typing import Any
+from typing import Any, cast
 
 from src.chunking.chunk import Chunk
 from src.chunking.chunk_list import ChunkList
@@ -58,7 +58,7 @@ class Indexer(ABC):
             key = (method.__qualname__, self.chunks.get_key())
             if key not in self._cache:
                 self._cache[key] = method(self, *args, **kwargs)
-            return self._cache[key]
+            return cast(T, self._cache[key])
         return wrapper
 
     @classmethod

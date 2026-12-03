@@ -205,7 +205,8 @@ instead of `self.model`."),
         messages = [
             {
                 "role": "system",
-                "content": "Rephrase the user's query using synonyms and different wording. "
+                "content": "Rephrase the user's query using synonyms and "
+                "different wording. "
                 "Return exactly one rephrased query. "
             },
             {

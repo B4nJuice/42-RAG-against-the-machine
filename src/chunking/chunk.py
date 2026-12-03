@@ -185,8 +185,8 @@ class Chunk:
 
     @property
     @cache
-    def df(self) -> Counter:
-        """Counter: Number of occurrences of each token in the chunk."""
+    def df(self) -> Counter[str]:
+        """Counter[str]: Number of occurrences of each token in the chunk."""
         return Counter(self.tokenized_content)
 
     @property
@@ -198,18 +198,16 @@ class Chunk:
     @cache
     def minimal_source(self) -> MinimalSource:
         """MinimalSource: Location of the chunk in its file (cached)."""
-        return(
-            MinimalSource(
-                file_path = self.file_path,
-                first_character_index = self.start_index,
-                last_character_index = self.end_index,
-            )
+        return MinimalSource(
+            file_path=self.file_path,
+            first_character_index=self.start_index,
+            last_character_index=self.end_index,
         )
 
     @property
     def chunk_data(self) -> ChunkData:
         """ChunkData: Serializable form of the chunk."""
         return ChunkData(
-            content = self.content,
-            metadata = self.minimal_source
-            )
+            content=self.content,
+            metadata=self.minimal_source
+        )

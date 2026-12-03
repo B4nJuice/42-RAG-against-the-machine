@@ -113,7 +113,7 @@ class Semantic(Indexer):
         """
         chunks_contents = [c.content for c in self.chunks.chunks]
 
-        embeddings = [
+        batches = [
             self.model.encode(
                 list(batch),
                 convert_to_tensor=True,
@@ -130,7 +130,7 @@ class Semantic(Indexer):
             )
         ]
 
-        embeddings = torch.cat(embeddings, dim=0)
+        embeddings = torch.cat(batches, dim=0)
 
         for c, t in zip(self.chunks, embeddings):
             c.set_tensor(t)

@@ -3,11 +3,16 @@
 from collections.abc import Iterable
 from enum import Enum
 from os import environ
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from tqdm import tqdm
 
 from src.utils.terminal import Colors, TerminalStyler
+
+if TYPE_CHECKING:
+    _Tqdm = tqdm[Any]
+else:
+    _Tqdm = tqdm
 
 
 class LogLevel(Enum):
@@ -26,7 +31,7 @@ class LogLevel(Enum):
     FATAL = [[Colors.MAGENTA, Colors.BOLD], "[FATAL]"]
 
 
-class _ProgressBar(tqdm):
+class _ProgressBar(_Tqdm):
     """Progress bar that shows only the elapsed time once closed."""
 
     def close(self) -> None:
@@ -115,7 +120,11 @@ class Logger:
         return Logger._bar(iterable, desc=desc, **kwargs)
 
     @staticmethod
-    def _bar(*args: Any, desc: str | None = "", **kwargs: Any) -> tqdm:
+    def _bar(
+                iterable: Any = None,
+                desc: str | None = "",
+                **kwargs: Any
+            ) -> _ProgressBar:
         """Create a progress bar with a debug prefix.
 
         The ``disable`` argument is ignored: the bar is disabled unless
@@ -123,8 +132,8 @@ class Logger:
 
         Parameters
         ----------
-        *args : Any
-            Positional arguments passed to ``tqdm``.
+        iterable : Any, default None
+            Items to iterate over, or None for a manual bar.
         desc : str or None, default ""
             Description shown after the debug prefix.
         **kwargs : Any
@@ -132,12 +141,12 @@ class Logger:
 
         Returns
         -------
-        tqdm
+        _ProgressBar
             The progress bar.
         """
         kwargs.pop("disable", None)
         return _ProgressBar(
-            *args,
+            iterable,
             desc=f"{Logger._label(LogLevel.DEBUG)} {desc or ''}",
             disable=not Logger._debug_enabled(),
             **kwargs
@@ -148,4 +157,6 @@ class Logger:
         """Make Hugging Face use the logger progress bars."""
         from transformers.utils import logging as hf_logging
 
-        hf_logging.set_tqdm_hook(lambda _factory, args, kwargs: Logger._bar(*args, **kwargs))
+        hf_logging.set_tqdm_hook(
+            lambda _factory, args, kwargs: Logger._bar(*args, **kwargs)
+        )
