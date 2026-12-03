@@ -1,7 +1,7 @@
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field
 
 from src.utils.defaults import DefaultLimit
@@ -43,5 +43,13 @@ def create_app(cli: "Cli") -> FastAPI:
     def answer(req: QueryRequest) -> MinimalAnswer:
         with lock:
             return cli.ask(req.query, req.k)
+
+    @app.get("/search")
+    def search_get(req: Annotated[QueryRequest, Query()]) -> SearchResponse:
+        return search(req)
+
+    @app.get("/answer")
+    def answer_get(req: Annotated[QueryRequest, Query()]) -> MinimalAnswer:
+        return answer(req)
 
     return app

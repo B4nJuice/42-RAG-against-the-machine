@@ -91,7 +91,6 @@ class Cli:
         self._indexer = None
         self._generator = None
 
-    # ---- helpers -----------------------------------------------------
 
     @property
     def chunk_path(self) -> str:
@@ -238,7 +237,6 @@ class Cli:
         old_hashes = {m.file_path: m.hash for m in metadata.files}
         return old_hashes, old_chunks
 
-    # ---- commands ----------------------------------------------------
 
     def index(
                 self,
@@ -545,7 +543,7 @@ class Cli:
             line.append(f"Recall@{top}: {total / len(expected):.3f}")
         Logger.log(" ".join(line))
 
-    def serve(self, host: str = "127.0.0.1", port: int = 8000) -> None:
+    def api(self, host: str = "127.0.0.1", port: int = 8000) -> None:
         """Start the HTTP API."""
         import uvicorn
 
