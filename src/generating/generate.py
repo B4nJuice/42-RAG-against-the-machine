@@ -1,3 +1,4 @@
+"""Answer generation with a causal language model."""
 
 from typing import Any, cast
 
@@ -17,6 +18,34 @@ from src.utils.defaults import DefaultModel, DefaultLimit
 
 
 class Generator:
+    """Generate answers and query rephrasings with a Hugging Face model.
+
+    Parameters
+    ----------
+    model_name : str, default DefaultModel.GENERATOR
+        Hugging Face identifier of the causal language model.
+    models_dir : str or None, default None
+        Folder where models are downloaded. Uses the Hugging Face cache
+        when None.
+    device : str, default "auto"
+        Device map passed to ``from_pretrained``.
+    max_new_tokens : int, default DefaultLimit.MAX_NEW_TOKENS
+        Maximum number of tokens generated per call.
+
+    Attributes
+    ----------
+    model_name : str
+        Identifier of the loaded model.
+    tokenizer : PreTrainedTokenizerBase
+        Tokenizer of the model.
+    model : PreTrainedModel
+        Loaded causal language model.
+    max_new_tokens : int
+        Maximum number of tokens generated per call.
+    query_cache : dict[int, str]
+        Answers already generated, by hash of query and chunks.
+    """
+
     model_name: str
     tokenizer: PreTrainedTokenizerBase
     model: PreTrainedModel
@@ -30,6 +59,7 @@ class Generator:
                 device: str = "auto",
                 max_new_tokens: int = DefaultLimit.MAX_NEW_TOKENS.value
             ) -> None:
+        """Load the tokenizer and the model."""
         self.model_name = model_name
         self.max_new_tokens = max_new_tokens
         self.tokenizer = AutoTokenizer.from_pretrained(
@@ -46,6 +76,23 @@ class Generator:
         self.query_cache = {}
 
     def _call(self, messages: list[dict[str, str]]) -> str:
+        """Run greedy generation on a chat conversation.
+
+        Parameters
+        ----------
+        messages : list[dict[str, str]]
+            Chat messages, each with a ``role`` and a ``content`` key.
+
+        Returns
+        -------
+        str
+            Generated text, without the prompt and special tokens.
+
+        Raises
+        ------
+        UnsupportedDeviceError
+            If the chat template does not return a ``BatchEncoding``.
+        """
         inputs = self.tokenizer.apply_chat_template(
             messages,
             return_tensors="pt",
@@ -75,6 +122,24 @@ class Generator:
         return "".join(answer)
 
     def answer(self, query: str, chunks: list[Chunk]) -> str:
+        """Answer a question using retrieved chunks as context.
+
+        The prompt contains a system instruction asking for plain text,
+        two few-shot examples, then the chunks and the question. Answers
+        are cached by query and chunks.
+
+        Parameters
+        ----------
+        query : str
+            Question to answer.
+        chunks : list[Chunk]
+            Chunks given to the model as context.
+
+        Returns
+        -------
+        str
+            Generated answer.
+        """
         key = hash((query, hash(tuple(chunks))))
 
         if self.query_cache.get(key):
@@ -125,6 +190,18 @@ instead of `self.model`."),
         return answer
 
     def rephrase(self, query: str) -> str:
+        """Rephrase a query with synonyms and different wording.
+
+        Parameters
+        ----------
+        query : str
+            Query to rephrase.
+
+        Returns
+        -------
+        str
+            One rephrased query.
+        """
         messages = [
             {
                 "role": "system",

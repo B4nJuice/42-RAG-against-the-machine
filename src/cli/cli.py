@@ -1,3 +1,5 @@
+"""Command-line interface of the RAG pipeline."""
+
 import os
 from functools import cache
 from pathlib import Path
@@ -38,11 +40,63 @@ from src.utils.terminal import Colors, TerminalStyler
 class Cli:
     """RAG command-line interface.
 
-    Global options (any command): --indexer (bm25 | semantic | hybrid,
-    default bm25), --processed_dir,
-    --generator_model, --embedding_model, --models_dir, --device,
-    --max_new_tokens, --rephrase, --force_index, --debug.
+    Global options can be given with any command. Models and the index are
+    loaded lazily, on first use.
+
+    Parameters
+    ----------
+    indexer : str, default "bm25"
+        Retrieval method: ``bm25``, ``semantic`` or ``hybrid``.
+    processed_dir : str, default "data/processed"
+        Folder of the chunk index.
+    generator_model : str, default DefaultModel.GENERATOR
+        Hugging Face model used to answer.
+    embedding_model : str, default DefaultModel.EMBEDDING
+        Sentence-transformers model used by semantic search.
+    models_dir : str or None, default None
+        Folder where models are downloaded.
+    device : str, default "auto"
+        Device used by the models.
+    max_new_tokens : int, default DefaultLimit.MAX_NEW_TOKENS
+        Maximum number of generated tokens per answer.
+    rephrase : bool, default True
+        Append a rephrased query to the question before answering.
+    force_index : bool, default False
+        Rebuild the index before the first search.
+    debug : bool, default False
+        Show debug messages and progress bars.
+
+    Attributes
+    ----------
+    indexer_type : IndexerType
+        Selected retrieval method.
+    processed_dir : Path
+        Folder of the chunk index.
+    force_index : bool
+        Rebuild the index before the first search.
+    generator_model : str
+        Model used to answer.
+    embedding_model : str
+        Model used by semantic search.
+    models_dir : str or None
+        Folder where models are downloaded.
+    device : str
+        Device used by the models.
+    max_new_tokens : int
+        Maximum number of generated tokens per answer.
+    rephrase : bool
+        Append a rephrased query to the question before answering.
+    _indexer : Indexer or None
+        Indexer, created on first use.
+    _generator : Generator or None
+        Generator, created on first use.
+
+    Raises
+    ------
+    RagError
+        If the indexer name or ``max_new_tokens`` is invalid.
     """
+
     indexer_type: IndexerType
     processed_dir: Path
     force_index: bool
@@ -68,6 +122,7 @@ class Cli:
                 force_index: bool = False,
                 debug: bool = False
             ) -> None:
+        """Validate and store the global options."""
         try:
             self.indexer_type = IndexerType(indexer)
         except ValueError:
@@ -94,14 +149,35 @@ class Cli:
 
     @property
     def chunk_path(self) -> str:
+        """str: Path of the chunk index file."""
         return str(self.processed_dir / FileName.CHUNKS.value)
 
     @property
     def metadata_path(self) -> str:
+        """str: Path of the index metadata file."""
         return str(self.processed_dir / FileName.METADATA.value)
 
     @staticmethod
     def _positive_int(value: Any, name: str) -> int:
+        """Check that a value is a positive integer.
+
+        Parameters
+        ----------
+        value : Any
+            Value to check; booleans are rejected.
+        name : str
+            Option name, used in the error message.
+
+        Returns
+        -------
+        int
+            The value, unchanged.
+
+        Raises
+        ------
+        RagError
+            If the value is not an integer greater than or equal to 1.
+        """
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise RagError(
                 f"--{name} must be a positive integer, got {value!r}."
@@ -109,21 +185,76 @@ class Cli:
         return value
 
     def _resolve_k(self, k: Any) -> int:
+        """Return k, or the default k when None, after validation.
+
+        Parameters
+        ----------
+        k : Any
+            Number of chunks requested, or None.
+
+        Returns
+        -------
+        int
+            Valid number of chunks.
+
+        Raises
+        ------
+        RagError
+            If k is not a positive integer.
+        """
         if k is None:
             k = DefaultLimit.K.value
         return self._positive_int(k, "k")
 
     @staticmethod
     def _check_query(query: Any) -> str:
+        """Check that a query is a non-empty string.
+
+        Parameters
+        ----------
+        query : Any
+            Query to check.
+
+        Returns
+        -------
+        str
+            The query, unchanged.
+
+        Raises
+        ------
+        RagError
+            If the query is not a string or is blank.
+        """
         if not isinstance(query, str) or not query.strip():
             raise RagError("Query must be a non-empty string.")
         return query
 
     @staticmethod
     def _output_file(save_directory: str, input_path: str) -> str:
+        """Return the output path for an input file.
+
+        Parameters
+        ----------
+        save_directory : str
+            Output folder.
+        input_path : str
+            Input file whose name is reused.
+
+        Returns
+        -------
+        str
+            ``save_directory/<input file name>``.
+        """
         return str(Path(save_directory) / Path(input_path).name)
 
     def _indexer_kwargs(self) -> dict[str, Any]:
+        """Return the constructor arguments of the selected indexer.
+
+        Returns
+        -------
+        dict[str, Any]
+            Empty for BM25, embedding model options otherwise.
+        """
         if self.indexer_type is IndexerType.BM25:
             return {}
         return {
@@ -134,6 +265,15 @@ class Cli:
 
     @property
     def indexer(self) -> Indexer:
+        """Indexer: Loaded and computed indexer, created on first access.
+
+        Rebuilds the index first if ``force_index`` is set.
+
+        Raises
+        ------
+        RagError
+            If no index file exists.
+        """
         if self._indexer is None:
             if self.force_index:
                 Logger.log("Indexing forced", LogLevel.DEBUG)
@@ -150,6 +290,7 @@ class Cli:
 
     @property
     def generator(self) -> Generator:
+        """Generator: Answer generator, loaded on first access."""
         if self._generator is None:
             self._generator = Generator(
                 self.generator_model,
@@ -160,12 +301,43 @@ class Cli:
         return self._generator
 
     def _generate(self, query: str, chunks: list[Chunk]) -> str:
+        """Answer a query from chunks, rephrasing it if enabled.
+
+        Parameters
+        ----------
+        query : str
+            Question to answer.
+        chunks : list[Chunk]
+            Context chunks.
+
+        Returns
+        -------
+        str
+            Generated answer, stripped.
+        """
         prompt = query
         if self.rephrase:
             prompt += "\n" + self.generator.rephrase(query)
         return self.generator.answer(prompt, chunks).strip()
 
     def _load_dataset(self, dataset_path: str) -> RagDataset:
+        """Load and validate a question dataset.
+
+        Parameters
+        ----------
+        dataset_path : str
+            Path of the dataset JSON file.
+
+        Returns
+        -------
+        RagDataset
+            Parsed dataset.
+
+        Raises
+        ------
+        RagError
+            If the file cannot be read or does not match the schema.
+        """
         try:
             dataset = RagDataset.model_validate(
                 ResultManager.read_result(dataset_path)
@@ -176,6 +348,23 @@ class Cli:
         return dataset
 
     def _load_search_results(self, path: str) -> StudentSearchResults:
+        """Load and validate a search results file.
+
+        Parameters
+        ----------
+        path : str
+            Path of the search results JSON file.
+
+        Returns
+        -------
+        StudentSearchResults
+            Parsed search results.
+
+        Raises
+        ------
+        RagError
+            If the file cannot be read or does not match the schema.
+        """
         try:
             return StudentSearchResults.model_validate(
                 ResultManager.read_result(path)
@@ -186,6 +375,18 @@ class Cli:
     @staticmethod
     @cache
     def _read_source_file(file_path: str) -> str:
+        """Read a source file (cached).
+
+        Parameters
+        ----------
+        file_path : str
+            Path of the file.
+
+        Returns
+        -------
+        str
+            File content, or an empty string if it cannot be read.
+        """
         try:
             with open(file_path) as f:
                 return f.read()
@@ -194,6 +395,18 @@ class Cli:
             return ""
 
     def _source_to_chunk(self, source: MinimalSource) -> Chunk:
+        """Rebuild a chunk from a source location.
+
+        Parameters
+        ----------
+        source : MinimalSource
+            File path and character span.
+
+        Returns
+        -------
+        Chunk
+            Chunk with the text of the span.
+        """
         content = self._read_source_file(source.file_path)[
             source.first_character_index:source.last_character_index
         ]
@@ -209,6 +422,22 @@ class Cli:
                 max_chunk_size: int,
                 max_chunk_overlap: int
             ) -> tuple[dict[str, str], list[Chunk]]:
+        """Load the previous index for incremental indexing.
+
+        Parameters
+        ----------
+        max_chunk_size : int
+            Chunk size of the new index.
+        max_chunk_overlap : int
+            Chunk overlap of the new index.
+
+        Returns
+        -------
+        tuple[dict[str, str], list[Chunk]]
+            Previous file hashes by path, and previous chunks. Both are
+            empty if there is no usable index or if the chunk parameters
+            changed.
+        """
         if not (
             Path(self.metadata_path).exists()
             and Path(self.chunk_path).exists()
@@ -244,7 +473,24 @@ class Cli:
                 max_chunk_size: int = DefaultLimit.MAX_CHUNK_SIZE.value,
                 max_chunk_overlap: int = DefaultLimit.MAX_CHUNK_OVERLAP.value
             ) -> None:
-        """Chunk every file of raw_dir and store the index in processed_dir."""
+        """Chunk every file of raw_dir and store the index in processed_dir.
+
+        Only files whose hash changed since the last run are chunked again.
+
+        Parameters
+        ----------
+        raw_dir : str, default "data/raw"
+            Folder of the source files.
+        max_chunk_size : int, default 2000
+            Maximum chunk size, in characters (at most 2000).
+        max_chunk_overlap : int, default 200
+            Maximum overlap between chunks, in [0, max_chunk_size).
+
+        Raises
+        ------
+        RagError
+            If an option is invalid or raw_dir does not exist.
+        """
         max_chunk_size = self._positive_int(max_chunk_size, "max_chunk_size")
         max_size = DefaultLimit.MAX_CHUNK_SIZE.value
         if max_chunk_size > max_size:
@@ -310,7 +556,25 @@ class Cli:
         )
 
     def retrieve(self, query: str, k: int | None = None) -> list[Chunk]:
-        """Return the top-k chunks for a query (no display, no file)."""
+        """Return the top-k chunks for a query (no display, no file).
+
+        Parameters
+        ----------
+        query : str
+            Search query.
+        k : int or None, default None
+            Number of chunks. Uses the default k when None.
+
+        Returns
+        -------
+        list[Chunk]
+            Best chunks, best match first.
+
+        Raises
+        ------
+        RagError
+            If the query or k is invalid, or no index exists.
+        """
         return self.indexer.search(
             self._check_query(query), self._resolve_k(k)
         )
@@ -321,7 +585,17 @@ class Cli:
                 k: int | None = None,
                 save_directory: str = DefaultPath.SEARCH_RESULTS_DIR.value
             ) -> None:
-        """Search a single query, save it as StudentSearchResults."""
+        """Search a single query, save it as StudentSearchResults.
+
+        Parameters
+        ----------
+        query : str
+            Search query.
+        k : int or None, default None
+            Number of chunks. Uses the default k when None.
+        save_directory : str, default "data/output/search_results"
+            Folder of the output ``query.json``.
+        """
         k = self._resolve_k(k)
         chunks = self.retrieve(query, k)
 
@@ -351,8 +625,18 @@ class Cli:
             ) -> None:
         """Search every question of a dataset.
 
-        Output: <save_directory>/<dataset file name>. save_directory defaults
-        to data/output/search_results/<dataset parent dir>.
+        Output: <save_directory>/<dataset file name>. Blank questions get
+        no sources.
+
+        Parameters
+        ----------
+        dataset_path : str, default DefaultPath.DATASET
+            Path of the dataset to search.
+        k : int or None, default None
+            Number of chunks per question. Uses the default k when None.
+        save_directory : str or None, default None
+            Output folder. Defaults to
+            data/output/search_results/<dataset parent dir>.
         """
         k = self._resolve_k(k)
         if save_directory is None:
@@ -384,7 +668,20 @@ class Cli:
         Logger.log(f"Saved student_search_results to {output}")
 
     def ask(self, query: str, k: int | None = None) -> MinimalAnswer:
-        """Retrieve then answer a single query (no display, no file)."""
+        """Retrieve then answer a single query (no display, no file).
+
+        Parameters
+        ----------
+        query : str
+            Question to answer.
+        k : int or None, default None
+            Number of chunks. Uses the default k when None.
+
+        Returns
+        -------
+        MinimalAnswer
+            Answer with its retrieved sources.
+        """
         chunks = self.retrieve(query, k)
         return MinimalAnswer(
             question_id="None",
@@ -399,7 +696,17 @@ class Cli:
                 k: int | None = None,
                 save_directory: str = DefaultPath.ANSWER_RESULTS_DIR.value
             ) -> None:
-        """Answer a single query, save it as StudentSearchResultsAndAnswer."""
+        """Answer a single query, save it as StudentSearchResultsAndAnswer.
+
+        Parameters
+        ----------
+        query : str
+            Question to answer.
+        k : int or None, default None
+            Number of chunks. Uses the default k when None.
+        save_directory : str, default "data/output/search_results_and_answer"
+            Folder of the output ``query.json``.
+        """
         k = self._resolve_k(k)
         answer = self.ask(query, k)
 
@@ -422,8 +729,16 @@ class Cli:
             ) -> None:
         """Generate answers from a StudentSearchResults file.
 
-        Output: <save_directory>/<results file name>. save_directory defaults
-        to data/output/search_results_and_answer/<results parent dir>.
+        Output: <save_directory>/<results file name>, rewritten after each
+        answer so that progress is kept if the run stops.
+
+        Parameters
+        ----------
+        student_search_results_path : str, default DefaultPath.SEARCH_RESULTS
+            Search results to answer.
+        save_directory : str or None, default None
+            Output folder. Defaults to
+            data/output/search_results_and_answer/<results parent dir>.
         """
         if save_directory is None:
             save_directory = str(
@@ -467,6 +782,23 @@ class Cli:
                 expected: MinimalSource,
                 min_iou: float
             ) -> bool:
+        """Tell whether a retrieved source matches an expected one.
+
+        Parameters
+        ----------
+        found : MinimalSource
+            Retrieved source.
+        expected : MinimalSource
+            Ground-truth source.
+        min_iou : float
+            Minimum intersection over union of the two spans.
+
+        Returns
+        -------
+        bool
+            True if both are in the same file and their IoU is at least
+            ``min_iou``.
+        """
         if found.file_path != expected.file_path:
             return False
         inter = (
@@ -493,6 +825,24 @@ class Cli:
 
         A ground-truth source is found when a retrieved source is in the same
         file with an IoU >= min_iou. Recall is averaged over questions.
+
+        Parameters
+        ----------
+        student_search_results_path : str, default DefaultPath.SEARCH_RESULTS
+            Search results to evaluate.
+        dataset_path : str, default DefaultPath.ANSWERED_DATASET
+            Dataset with the expected sources.
+        k : int or None, default None
+            Largest k reported. Uses the k of the results when None.
+        max_context_length : int, default 2000
+            Sources longer than this are reported in a warning.
+        min_iou : float, default 0.05
+            Minimum IoU for a retrieved source to match.
+
+        Raises
+        ------
+        RagError
+            If a file is invalid or no question has expected sources.
         """
         results = self._load_search_results(student_search_results_path)
         dataset = self._load_dataset(dataset_path)
@@ -544,7 +894,15 @@ class Cli:
         Logger.log(" ".join(line))
 
     def api(self, host: str = "127.0.0.1", port: int = 8000) -> None:
-        """Start the HTTP API."""
+        """Start the HTTP API.
+
+        Parameters
+        ----------
+        host : str, default "127.0.0.1"
+            Address to listen on.
+        port : int, default 8000
+            Port to listen on.
+        """
         import uvicorn
 
         from src.api.server import create_app

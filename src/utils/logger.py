@@ -1,3 +1,5 @@
+"""Colored logging and progress bars."""
+
 from collections.abc import Iterable
 from enum import Enum
 from os import environ
@@ -9,6 +11,14 @@ from src.utils.terminal import Colors, TerminalStyler
 
 
 class LogLevel(Enum):
+    """Log levels, each with its styles and label.
+
+    Attributes
+    ----------
+    DEBUG, INFO, WARN, ERROR, FATAL : list
+        ``[styles, label]`` pair used to render the level prefix.
+    """
+
     DEBUG = [[Colors.BLUE, Colors.BOLD], "[DEBUG]"]
     INFO = [[Colors.GREEN, Colors.BOLD], "[INFO]"]
     WARN = [[Colors.YELLOW, Colors.BOLD], "[WARN]"]
@@ -17,26 +27,65 @@ class LogLevel(Enum):
 
 
 class _ProgressBar(tqdm):
+    """Progress bar that shows only the elapsed time once closed."""
 
     def close(self) -> None:
+        """Replace the bar with a "done in" line, then close it."""
         if not self.disable and self.leave is not False:
             self.bar_format = "{desc}: done in {elapsed}"
         super().close()
 
 
 class Logger:
+    """Static helpers to log messages and show progress bars.
+
+    Debug messages and progress bars are shown only when the ``DEBUG``
+    environment variable is ``"1"``.
+    """
+
     @staticmethod
     def _label(log_level: LogLevel) -> str:
+        """Return the colored prefix of a log level.
+
+        Parameters
+        ----------
+        log_level : LogLevel
+            Level to render.
+
+        Returns
+        -------
+        str
+            Styled label, e.g. ``[INFO]`` in bold green.
+        """
         colors = cast(list[Colors], log_level.value[0])
         label = cast(str, log_level.value[1])
         return TerminalStyler.colored_text(colors, label)
 
     @staticmethod
     def _debug_enabled() -> bool:
+        """Tell whether debug output is enabled.
+
+        Returns
+        -------
+        bool
+            True if the ``DEBUG`` environment variable is ``"1"``.
+        """
         return environ.get("DEBUG") == "1"
 
     @staticmethod
     def log(message: object, log_level: LogLevel = LogLevel.INFO) -> None:
+        """Print a message with its level prefix.
+
+        Uses ``tqdm.write`` so that progress bars are not broken. Debug
+        messages are dropped unless debug output is enabled.
+
+        Parameters
+        ----------
+        message : object
+            Message to print.
+        log_level : LogLevel, default LogLevel.INFO
+            Level of the message.
+        """
         if log_level is LogLevel.DEBUG and not Logger._debug_enabled():
             return
         tqdm.write(f"{Logger._label(log_level)} {message}")
@@ -47,10 +96,45 @@ class Logger:
                 desc: str = "",
                 **kwargs: Any
             ) -> Iterable[T]:
+        """Wrap an iterable in a progress bar shown in debug mode.
+
+        Parameters
+        ----------
+        iterable : Iterable[T]
+            Items to iterate over.
+        desc : str, default ""
+            Description shown before the bar.
+        **kwargs : Any
+            Keyword arguments passed to ``tqdm``.
+
+        Returns
+        -------
+        Iterable[T]
+            The iterable, wrapped in a progress bar.
+        """
         return Logger._bar(iterable, desc=desc, **kwargs)
 
     @staticmethod
     def _bar(*args: Any, desc: str | None = "", **kwargs: Any) -> tqdm:
+        """Create a progress bar with a debug prefix.
+
+        The ``disable`` argument is ignored: the bar is disabled unless
+        debug output is enabled.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional arguments passed to ``tqdm``.
+        desc : str or None, default ""
+            Description shown after the debug prefix.
+        **kwargs : Any
+            Keyword arguments passed to ``tqdm``.
+
+        Returns
+        -------
+        tqdm
+            The progress bar.
+        """
         kwargs.pop("disable", None)
         return _ProgressBar(
             *args,
@@ -61,6 +145,7 @@ class Logger:
 
     @staticmethod
     def hook_transformers() -> None:
+        """Make Hugging Face use the logger progress bars."""
         from transformers.utils import logging as hf_logging
 
         hf_logging.set_tqdm_hook(lambda _factory, args, kwargs: Logger._bar(*args, **kwargs))

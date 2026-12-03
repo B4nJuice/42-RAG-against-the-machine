@@ -1,3 +1,5 @@
+"""Language-aware splitting of source files into chunks."""
+
 import hashlib
 from os import path, walk
 from typing import Any
@@ -33,12 +35,28 @@ LANGUAGE_TRANSLATION = {
 }
 
 class ChunkerSelector:
+    """Pick and cache a text splitter for each file language.
+
+    Parameters
+    ----------
+    max_chunk_size : int, default 2000
+        Upper bound applied to the chunk size of every language.
+    max_chunk_overlap : int, default 200
+        Upper bound applied to the chunk overlap of every language.
+
+    Attributes
+    ----------
+    chunkers : dict[Language | str, RecursiveCharacterTextSplitter]
+        Splitters already created, by language.
+    """
+
     chunkers: dict[Language | str, RecursiveCharacterTextSplitter]
 
     def __init__(self,
             max_chunk_size: int = 2000,
             max_chunk_overlap: int = 200
         ):
+        """Cap the size and overlap of every language at the given limits."""
         self.chunkers = {}
         for k, v in LANGUAGE_PARAMS.items():
             v["chunk_size"] = min(v["chunk_size"], max_chunk_size)
@@ -46,9 +64,33 @@ class ChunkerSelector:
 
     @staticmethod
     def get_suffix(file_name: str) -> str:
+        """Return the extension of a file name, without the dot.
+
+        Parameters
+        ----------
+        file_name : str
+            File name or path.
+
+        Returns
+        -------
+        str
+            Text after the last dot.
+        """
         return file_name.split(".")[-1]
 
     def get_language(self, file_path: str) -> Language | str:
+        """Return the language of a file from its extension.
+
+        Parameters
+        ----------
+        file_path : str
+            Path of the file.
+
+        Returns
+        -------
+        Language or str
+            The matching language, or ``"default"`` for unknown extensions.
+        """
         file_suffix: str = self.get_suffix(file_path)
         language : Language | str = LANGUAGE_TRANSLATION.get(
                 file_suffix,
@@ -60,6 +102,23 @@ class ChunkerSelector:
                 self,
                 file_path: str
             ) -> RecursiveCharacterTextSplitter:
+        """Return the splitter for a file, creating it on first use.
+
+        Parameters
+        ----------
+        file_path : str
+            Path of the file to split.
+
+        Returns
+        -------
+        RecursiveCharacterTextSplitter
+            Splitter configured for the file language.
+
+        Raises
+        ------
+        RuntimeError
+            If langchain cannot build a splitter for the language.
+        """
         language: Language | str = self.get_language(file_path)
 
         if language in self.chunkers:
@@ -87,6 +146,18 @@ class ChunkerSelector:
         return chunker
 
     def split_text(self, file_path: str) -> list[Chunk]:
+        """Split one file into chunks.
+
+        Parameters
+        ----------
+        file_path : str
+            Path of the file to split.
+
+        Returns
+        -------
+        list[Chunk]
+            Chunks of the file, with their character offsets.
+        """
         chunker: RecursiveCharacterTextSplitter = self.get_or_create_chunker(
                 file_path
             )
@@ -107,10 +178,35 @@ class ChunkerSelector:
 
     @staticmethod
     def file_hash(file_path: str) -> str:
+        """Compute the SHA-256 digest of a file.
+
+        Parameters
+        ----------
+        file_path : str
+            Path of the file.
+
+        Returns
+        -------
+        str
+            Hexadecimal digest of the file content.
+        """
         with open(file_path, "rb") as f:
             return hashlib.file_digest(f, "sha256").hexdigest()
 
     def list_files(self, folder_path: str) -> list[str]:
+        """List the supported files of a folder, recursively.
+
+        Parameters
+        ----------
+        folder_path : str
+            Folder to walk.
+
+        Returns
+        -------
+        list[str]
+            Paths, relative to the working directory, of the files whose
+            extension is in ``LANGUAGE_TRANSLATION``.
+        """
         return [
             path.relpath(path.join(dirpath, file_name))
             for (dirpath, _, filenames) in walk(folder_path)
@@ -119,6 +215,18 @@ class ChunkerSelector:
         ]
 
     def files_chunking(self, file_paths: list[str]) -> list[Chunk]:
+        """Split several files into chunks.
+
+        Parameters
+        ----------
+        file_paths : list[str]
+            Paths of the files to split.
+
+        Returns
+        -------
+        list[Chunk]
+            Chunks of all the files, in order.
+        """
         chunks: list[Chunk] = []
 
         for file_path in Logger.progress(file_paths, "Chunking files"):
@@ -127,4 +235,16 @@ class ChunkerSelector:
         return chunks
 
     def folder_chunking(self, folder_path: str) -> list[Chunk]:
+        """Split every supported file of a folder into chunks.
+
+        Parameters
+        ----------
+        folder_path : str
+            Folder to walk.
+
+        Returns
+        -------
+        list[Chunk]
+            Chunks of all the supported files.
+        """
         return self.files_chunking(self.list_files(folder_path))

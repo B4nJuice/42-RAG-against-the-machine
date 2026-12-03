@@ -1,5 +1,6 @@
+"""ANSI styling helpers for terminal output."""
+
 from enum import Enum
-from pydantic import BaseModel
 
 
 class Colors(Enum):
@@ -15,7 +16,7 @@ class Colors(Enum):
     BLUE = "\033[34m"
 
 
-class TerminalStyler():
+class TerminalStyler:
     """Provide terminal styling helpers for line control and colors."""
 
     @staticmethod
